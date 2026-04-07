@@ -9,6 +9,7 @@ CONF_WIND_DIRECTION    = "wind_direction"
 CONF_CLOUD_COVER       = "cloud_cover"
 CONF_WEATHER_CODE      = "weather_code"
 CONF_IS_DAY            = "is_day"
+CONF_UPDATE_TIMESTAMP  = "update_timestamp"
 
 # Unit variant sensor config keys
 CONF_TEMPERATURE_C         = "temperature_c"
@@ -174,6 +175,13 @@ CONFIG_SCHEMA = cv.Schema(
             accuracy_decimals=0,
             state_class=STATE_CLASS_MEASUREMENT,
         ),
+        # Update timestamp (Unix epoch seconds)
+        cv.Optional(CONF_UPDATE_TIMESTAMP): sensor.sensor_schema(
+            unit_of_measurement="s",
+            accuracy_decimals=0,
+            device_class="timestamp",
+            state_class=STATE_CLASS_MEASUREMENT,
+        ),
     }
 )
 
@@ -265,3 +273,7 @@ async def to_code(config):
     if CONF_IS_DAY in config:
         s = await sensor.new_sensor(config[CONF_IS_DAY])
         cg.add(var.set_is_day_sensor(s))
+
+    if CONF_UPDATE_TIMESTAMP in config:
+        s = await sensor.new_sensor(config[CONF_UPDATE_TIMESTAMP])
+        cg.add(var.set_update_timestamp_sensor(s))

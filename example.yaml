@@ -172,6 +172,10 @@ sensor:
     # Is day (no unit variants)
     is_day:
       name: "Is Day"
+    
+    # Update timestamp (Unix epoch seconds - when the data was received)
+    update_timestamp:
+      name: "Weather Update Timestamp"
 
 # ── Text sensors ──────────────────────────────────────────────────────────────
 text_sensor:
@@ -179,7 +183,7 @@ text_sensor:
     weather_description:
       name: "Weather"
     update_time:
-      name: "Weather Updated"
+      name: "Weather Updated"  # ISO 8601 format (e.g. "2024-04-07T12:30:00")
     # Wind direction as cardinal direction (requires wind_direction sensor above)
     wind_direction_short:
       name: "Wind Direction Short"  # e.g. "N", "NE", "NNE"

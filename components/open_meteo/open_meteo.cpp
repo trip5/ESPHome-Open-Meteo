@@ -50,6 +50,7 @@ void OpenMeteoComponent::dump_config() {
   LOG_SENSOR("  ", "Pressure (mmHg)",           this->pressure_mmhg_sensor_);
   LOG_SENSOR("  ", "Weather code",              this->weather_code_sensor_);
   LOG_SENSOR("  ", "Is day",                    this->is_day_sensor_);
+  LOG_SENSOR("  ", "Update timestamp",          this->update_timestamp_sensor_);
   LOG_TEXT_SENSOR("  ", "Weather description",  this->weather_description_sensor_);
   LOG_TEXT_SENSOR("  ", "Update time",          this->update_time_sensor_);
   LOG_TEXT_SENSOR("  ", "Wind direction (short)", this->wind_direction_short_sensor_);
@@ -264,9 +265,15 @@ void OpenMeteoComponent::update() {
     if (this->is_day_sensor_ && !c["is_day"].isNull())
       this->is_day_sensor_->publish_state(c["is_day"].as<float>());
 
-    // Update time
+    // Update time (ISO 8601 string from API, e.g. "2024-04-07T12:30:00")
     if (this->update_time_sensor_ && !c["time"].isNull())
       this->update_time_sensor_->publish_state(c["time"].as<std::string>());
+    
+    // Update timestamp (current Unix epoch time)
+    if (this->update_timestamp_sensor_) {
+      time_t now = time(nullptr);
+      this->update_timestamp_sensor_->publish_state(static_cast<float>(now));
+    }
 
     ESP_LOGI(TAG, "Sensors updated (time: %s)",
              !c["time"].isNull() ? c["time"].as<const char *>() : "?");

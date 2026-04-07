@@ -47,6 +47,7 @@ class OpenMeteoComponent : public PollingComponent {
   void set_pressure_mmhg_sensor(sensor::Sensor *s)          { this->pressure_mmhg_sensor_          = s; }
   void set_weather_code_sensor(sensor::Sensor *s)           { this->weather_code_sensor_           = s; }
   void set_is_day_sensor(sensor::Sensor *s)                 { this->is_day_sensor_                 = s; }
+  void set_update_timestamp_sensor(sensor::Sensor *s)       { this->update_timestamp_sensor_       = s; }
 
   // ── Text sensor setters ───────────────────────────────────────────────────
   void set_weather_description_sensor(text_sensor::TextSensor *s)  { this->weather_description_sensor_  = s; }
@@ -85,6 +86,7 @@ class OpenMeteoComponent : public PollingComponent {
   sensor::Sensor *pressure_mmhg_sensor_{nullptr};
   sensor::Sensor *weather_code_sensor_{nullptr};
   sensor::Sensor *is_day_sensor_{nullptr};
+  sensor::Sensor *update_timestamp_sensor_{nullptr};
 
   text_sensor::TextSensor *weather_description_sensor_{nullptr};
   text_sensor::TextSensor *update_time_sensor_{nullptr};
