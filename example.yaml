@@ -1,0 +1,187 @@
+substitutions:
+  device_name: open-meteo-weather
+  friendly_name: "Open-Meteo Weather"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+# ── Target platform ── pick one ───────────────────────────────────────────────
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# esp8266:
+#   board: d1_mini
+# Note for ESP8266: also add to http_request:  verify_ssl: false
+# And add to open_meteo:  use_https: false  (HTTPS crashes low-memory devices)
+
+# ── External component ────────────────────────────────────────────────────────
+external_components:
+  - source: github://trip5/ESPHome-Open-Meteo@main
+    components: [open_meteo]
+
+# ── Core services ─────────────────────────────────────────────────────────────
+logger:
+  level: DEBUG          # change to NONE to save memory once confirmed working
+  logs:
+    sensor: WARN        # mute per-sensor publish spam
+    text_sensor: WARN
+    number: NONE
+    switch: NONE
+    light: NONE
+    wifi: INFO
+    api: WARN
+    ota: WARN
+    http_request: DEBUG # shows HTTP status codes
+    open_meteo: DEBUG   # shows URL, response body, parse result
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# ── HTTP client (required by open_meteo) ─────────────────────────────────────
+http_request:
+  verify_ssl: false   # set true on ESP32 if your TLS stack supports it
+
+# ── Number entities ───────────────────────────────────────────────────────────
+number:
+  - platform: template
+    name: "Latitude"
+    id: latitude
+    restore_value: true
+    optimistic: true
+    step: 0.0001
+    min_value: -90
+    max_value: 90
+    initial_value: 0.0
+    mode: box
+
+  - platform: template
+    name: "Longitude"
+    id: longitude
+    restore_value: true
+    optimistic: true
+    step: 0.0001
+    min_value: -180
+    max_value: 180
+    initial_value: 0.0
+    mode: box
+
+  - platform: template
+    name: "Update Interval (min)"
+    id: update_interval_min
+    restore_value: true
+    optimistic: true
+    step: 1
+    min_value: 10
+    max_value: 60
+    initial_value: 15
+    mode: slider
+    on_value:
+      then:
+        - lambda: 'id(weather).set_update_interval(x * 60000);'
+
+# ── Open-Meteo component ──────────────────────────────────────────────────────
+open_meteo:
+  id: weather
+  latitude: !lambda 'return id(latitude).state;'
+  longitude: !lambda 'return id(longitude).state;'
+  update_interval: 15min          # initial default; number entity overrides at runtime
+
+  # ESP8266 note: HTTPS requires a lot of RAM and will crash low-memory devices.
+  # Set use_https: false to use plain HTTP instead (still works fine with Open-Meteo):
+  #   use_https: false
+
+# ── Numeric sensors ───────────────────────────────────────────────────────────
+# All sensors are optional. Configure only the ones you need.
+# Data is always fetched in metric and converted to all requested units.
+# You can configure multiple unit variants (e.g., both temperature_c and temperature_f)
+# and access whichever makes sense for your use case (e.g., display vs HA dashboard).
+sensor:
+  - platform: open_meteo
+    # Temperature (choose one or both)
+    temperature_c:
+      name: "Temperature"
+    # temperature_f:
+    #   name: "Temperature (°F)"
+    
+    # Apparent temperature / feels-like (choose one or both)
+    apparent_temperature_c:
+      name: "Feels Like"
+    # apparent_temperature_f:
+    #   name: "Feels Like (°F)"
+    
+    # Humidity (no unit variants)
+    humidity:
+      name: "Humidity"
+    
+    # Precipitation (choose one or both)
+    precipitation_mm:
+      name: "Precipitation"
+    # precipitation_in:
+    #   name: "Precipitation (in)"
+    
+    # Wind speed (choose one or more)
+    wind_speed_kmh:
+      name: "Wind Speed"
+    # wind_speed_ms:
+    #   name: "Wind Speed (m/s)"
+    # wind_speed_mph:
+    #   name: "Wind Speed (mph)"
+    # wind_speed_kn:
+    #   name: "Wind Speed (kn)"
+    
+    # Wind direction (no unit variants)
+    wind_direction:
+      name: "Wind Direction"
+    
+    # Wind gusts (choose one or more)
+    wind_gusts_kmh:
+      name: "Wind Gusts"
+    # wind_gusts_ms:
+    #   name: "Wind Gusts (m/s)"
+    # wind_gusts_mph:
+    #   name: "Wind Gusts (mph)"
+    # wind_gusts_kn:
+    #   name: "Wind Gusts (kn)"
+    
+    # Cloud cover (no unit variants)
+    cloud_cover:
+      name: "Cloud Cover"
+    
+    # Pressure (choose one or both)
+    pressure_hpa:
+      name: "Pressure"
+    # pressure_mmhg:
+    #   name: "Pressure (mmHg)"
+    
+    # Weather code (no unit variants)
+    weather_code:
+      name: "Weather Code"
+    
+    # Is day (no unit variants)
+    is_day:
+      name: "Is Day"
+
+# ── Text sensors ──────────────────────────────────────────────────────────────
+text_sensor:
+  - platform: open_meteo
+    weather_description:
+      name: "Weather"
+    update_time:
+      name: "Weather Updated"
+    # Wind direction as cardinal direction (requires wind_direction sensor above)
+    wind_direction_short:
+      name: "Wind Direction Short"  # e.g. "N", "NE", "NNE"
+    wind_direction_long:
+      name: "Wind Direction Long"   # e.g. "North", "North-East", "North-North-East"
