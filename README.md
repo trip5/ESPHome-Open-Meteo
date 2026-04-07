@@ -37,7 +37,7 @@ Check the `example.yaml` for more detailed notes.
 
 ## Links to My Clocks
 
-All use this component in the non-HA versions.  They contain much more detailed examples.
+All use this component in the non-HA versions.  They contain much more detailed examples (especially the Led-PixelClock or VFD-Clock).
 
 EspHome-Led-Clock: https://github.com/trip5/EspHome-Led-Clock/blob/main/EHLClock.yaml
 
