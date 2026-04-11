@@ -24,6 +24,11 @@ class OpenMeteoComponent : public PollingComponent {
   void set_latitude(std::function<float()> lat)  { this->latitude_  = std::move(lat); }
   void set_longitude(std::function<float()> lon) { this->longitude_ = std::move(lon); }
   void set_use_https(bool v)                     { this->use_https_ = v; }
+  
+  // ── Retry config setters ──────────────────────────────────────────────────
+  void set_retry_count(std::function<uint8_t()> fn)         { this->retry_count_ = std::move(fn); }
+  void set_retry_initial_delay_ms(std::function<uint32_t()> fn) { this->retry_initial_delay_ms_ = std::move(fn); }
+  void set_retry_multiplier(std::function<float()> fn)      { this->retry_multiplier_ = std::move(fn); }
 
   // ── Numeric sensor setters (all unit variants) ────────────────────────────
   void set_temperature_c_sensor(sensor::Sensor *s)          { this->temperature_c_sensor_          = s; }
@@ -59,11 +64,16 @@ class OpenMeteoComponent : public PollingComponent {
   std::string build_url_();
   static const char *wmo_description(int code);
   static void compass_direction(float degrees, const char **short_form, const char **long_form);
+  static bool should_retry_http_error(int status_code);
 
   http_request::HttpRequestComponent *http_request_{nullptr};
   std::function<float()> latitude_{};
   std::function<float()> longitude_{};
   bool use_https_{true};
+  
+  std::function<uint8_t()> retry_count_{};
+  std::function<uint32_t()> retry_initial_delay_ms_{};
+  std::function<float()> retry_multiplier_{};
 
   sensor::Sensor *temperature_c_sensor_{nullptr};
   sensor::Sensor *temperature_f_sensor_{nullptr};

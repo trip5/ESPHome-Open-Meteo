@@ -23,7 +23,7 @@ http_request:
 open_meteo:
   id: weather
   latitude: "43.9500"
-  logitude: "59.9100"
+  logitude: "-59.9100"
   update_interval: 15min
   use_https: false
 ```
@@ -52,5 +52,6 @@ EspHome-VFD-Clock: https://github.com/trip5/EspHome-VFD-Clock/blob/main/EHVClock
 
 | Date       | Release Notes              |
 | ---------- | -------------------------- |
+| 2026.04.11 | Retries added              |
 | 2026.04.07 | First release              |
 

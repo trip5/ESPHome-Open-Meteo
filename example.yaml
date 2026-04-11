@@ -5,6 +5,21 @@ substitutions:
 esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
+  
+  # Optional: Override default retry behavior at boot
+  # on_boot:
+  #   - priority: 200  # Run after component setup
+  #     then:
+  #       - lambda: |-
+  #           // Custom retry configuration (optional)
+  #           // Defaults are: 5 retries, 2000ms initial delay, 2.0x multiplier
+  #           id(weather).set_retry_count([]() -> uint8_t { return 10; });
+  #           id(weather).set_retry_initial_delay_ms([]() -> uint32_t { return 3000; });
+  #           id(weather).set_retry_multiplier([]() -> float { return 1.5; });
+  #           // You can also make these dynamic based on conditions:
+  #           // id(weather).set_retry_count([]() -> uint8_t { 
+  #           //   return (some_condition) ? 10 : 5; 
+  #           // });
 
 # ── Target platform ── pick one ───────────────────────────────────────────────
 esp32:
@@ -101,6 +116,10 @@ open_meteo:
   # ESP8266 note: HTTPS requires a lot of RAM and will crash low-memory devices.
   # Set use_https: false to use plain HTTP instead (still works fine with Open-Meteo):
   #   use_https: false
+  
+  # Note: Automatic retry with exponential backoff is built-in (5 retries, 2s initial delay, 
+  # 2x multiplier). Retries are triggered on 3xx redirects, 429 rate limits, 5xx server errors, 
+  # and connection failures. Total retry time is capped at 6 minutes for safety.
 
 # ── Numeric sensors ───────────────────────────────────────────────────────────
 # All sensors are optional. Configure only the ones you need.
