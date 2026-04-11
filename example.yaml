@@ -7,6 +7,7 @@ esphome:
   friendly_name: ${friendly_name}
   
   # Optional: Override default retry behavior at boot
+  # Retry logic uses non-blocking delays (ESPHome's set_timeout) so ESP remains responsive
   # on_boot:
   #   - priority: 200  # Run after component setup
   #     then:
@@ -117,9 +118,13 @@ open_meteo:
   # Set use_https: false to use plain HTTP instead (still works fine with Open-Meteo):
   #   use_https: false
   
-  # Note: Automatic retry with exponential backoff is built-in (5 retries, 2s initial delay, 
-  # 2x multiplier). Retries are triggered on 3xx redirects, 429 rate limits, 5xx server errors, 
-  # and connection failures. Total retry time is capped at 6 minutes for safety.
+  # Retry behavior: ENABLED by default (5 retries, 2s initial delay, 2x multiplier)
+  # Uses non-blocking delays (set_timeout) so ESP remains responsive during retries.
+  # Retriable errors: 3xx redirects, 429 rate limit, 5xx server errors.
+  # Non-retriable errors: 4xx client errors (invalid coordinates, etc).
+  # 
+  # Override defaults via on_boot lambda (see esphome: section above) or disable entirely:
+  # id(weather).set_retry_count([]() -> uint8_t { return 0; });  // disable retries
 
 # ── Numeric sensors ───────────────────────────────────────────────────────────
 # All sensors are optional. Configure only the ones you need.

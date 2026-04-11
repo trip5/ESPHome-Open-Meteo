@@ -62,6 +62,8 @@ class OpenMeteoComponent : public PollingComponent {
 
  protected:
   std::string build_url_();
+  void attempt_request_(uint8_t attempt, uint8_t max_attempts, uint32_t initial_delay_ms, float multiplier);
+  void process_response_(std::string body);
   static const char *wmo_description(int code);
   static void compass_direction(float degrees, const char **short_form, const char **long_form);
   static bool should_retry_http_error(int status_code);
@@ -74,6 +76,8 @@ class OpenMeteoComponent : public PollingComponent {
   std::function<uint8_t()> retry_count_{};
   std::function<uint32_t()> retry_initial_delay_ms_{};
   std::function<float()> retry_multiplier_{};
+  
+  std::string current_url_{};  // Store URL for retries
 
   sensor::Sensor *temperature_c_sensor_{nullptr};
   sensor::Sensor *temperature_f_sensor_{nullptr};

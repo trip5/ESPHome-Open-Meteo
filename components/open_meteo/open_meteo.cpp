@@ -128,32 +128,28 @@ void OpenMeteoComponent::update() {
 
   // ── Get and validate retry parameters ──────────────────────────────────────
   
-  // Get values from lambdas or use defaults
+  // Get values from lambdas or use defaults (5 retries with exponential backoff)
   uint8_t retry_count = this->retry_count_ ? this->retry_count_() : 5;
   uint32_t initial_delay_ms = this->retry_initial_delay_ms_ ? this->retry_initial_delay_ms_() : 2000;
   float multiplier = this->retry_multiplier_ ? this->retry_multiplier_() : 2.0f;
   
   // Clamp to valid ranges
-  uint8_t orig_retry_count = retry_count;
-  uint32_t orig_initial_delay = initial_delay_ms;
-  float orig_multiplier = multiplier;
-  
   if (retry_count > 20) {
+    ESP_LOGW(TAG, "retry_count clamped from %u to 20", retry_count);
     retry_count = 20;
-    ESP_LOGW(TAG, "retry_count clamped from %u to 20", orig_retry_count);
   }
   
   if (initial_delay_ms > 300000) {
+    ESP_LOGW(TAG, "retry_initial_delay_ms clamped from %u to 300000", initial_delay_ms);
     initial_delay_ms = 300000;
-    ESP_LOGW(TAG, "retry_initial_delay_ms clamped from %u to 300000", orig_initial_delay);
   }
   
   if (multiplier < 1.0f) {
+    ESP_LOGW(TAG, "retry_multiplier clamped from %.3f to 1.0", multiplier);
     multiplier = 1.0f;
-    ESP_LOGW(TAG, "retry_multiplier clamped from %.3f to 1.0", orig_multiplier);
   } else if (multiplier > 10.0f) {
+    ESP_LOGW(TAG, "retry_multiplier clamped from %.3f to 10.0", multiplier);
     multiplier = 10.0f;
-    ESP_LOGW(TAG, "retry_multiplier clamped from %.3f to 10.0", orig_multiplier);
   }
   
   // Calculate total retry time and apply 6-minute safety override if needed
@@ -175,80 +171,96 @@ void OpenMeteoComponent::update() {
     }
   }
 
-  // ── Retry loop ──────────────────────────────────────────────────────────────
-  
+  // Store URL for retries and start first attempt
+  this->current_url_ = url;
   uint8_t max_attempts = retry_count + 1;  // +1 for initial attempt
-  bool success = false;
+  this->attempt_request_(1, max_attempts, initial_delay_ms, multiplier);
+}
+
+// ── Attempt HTTP request (non-blocking with retries) ─────────────────────────
+
+void OpenMeteoComponent::attempt_request_(uint8_t attempt, uint8_t max_attempts, 
+                                          uint32_t initial_delay_ms, float multiplier) {
+  if (attempt > 1) {
+    ESP_LOGI(TAG, "Retry attempt %u/%u", attempt, max_attempts);
+  }
   
-  for (uint8_t attempt = 1; attempt <= max_attempts && !success; attempt++) {
-    if (attempt > 1) {
-      ESP_LOGI(TAG, "Retry attempt %u/%u", attempt, max_attempts);
-    }
-    
-    ESP_LOGD(TAG, "GET %s", url.c_str());
+  ESP_LOGD(TAG, "GET %s", this->current_url_.c_str());
 
-    auto container = this->http_request_->get(url);
-    if (!container) {
-      ESP_LOGW(TAG, "HTTP request failed (null container)");
-      // Retry on connection failure
-      if (attempt < max_attempts) {
-        uint32_t delay_ms = initial_delay_ms * std::pow(multiplier, attempt - 1);
-        ESP_LOGI(TAG, "Retrying in %ums...", delay_ms);
-        delay(delay_ms);
-        continue;
-      }
-      ESP_LOGW(TAG, "Max retries (%u) exhausted, giving up", retry_count);
+  auto container = this->http_request_->get(this->current_url_);
+  if (!container) {
+    ESP_LOGW(TAG, "HTTP request failed (null container)");
+    
+    // Retry on connection failure
+    if (attempt < max_attempts) {
+      uint32_t delay_ms = initial_delay_ms * std::pow(multiplier, attempt - 1);
+      ESP_LOGI(TAG, "Retrying in %ums (non-blocking)...", delay_ms);
+      this->set_timeout(delay_ms, [this, attempt, max_attempts, initial_delay_ms, multiplier]() {
+        this->attempt_request_(attempt + 1, max_attempts, initial_delay_ms, multiplier);
+      });
       return;
     }
     
-    int status = container->status_code;
-    
-    if (status != 200) {
-      bool should_retry = should_retry_http_error(status);
-      ESP_LOGW(TAG, "HTTP status %d%s", status, should_retry ? " (retriable)" : " (non-retriable)");
-      container->end();
-      
-      if (!should_retry) {
-        ESP_LOGW(TAG, "Non-retriable error, giving up");
-        return;
-      }
-      
-      if (attempt < max_attempts) {
-        uint32_t delay_ms = initial_delay_ms * std::pow(multiplier, attempt - 1);
-        ESP_LOGI(TAG, "Retrying in %ums...", delay_ms);
-        delay(delay_ms);
-        continue;
-      }
-      
-      ESP_LOGW(TAG, "Max retries (%u) exhausted, giving up", retry_count);
-      return;
-    }
-    
-    // Success - read body and parse
-    success = true;
-    if (attempt > 1) {
-      ESP_LOGI(TAG, "HTTP request succeeded on attempt %u", attempt);
-    }
-
-    // Read body in chunks
-    std::string body;
-    body.reserve(512);
-    uint8_t buf[READ_CHUNK];
-    size_t n;
-    while ((n = container->read(buf, READ_CHUNK)) > 0) {
-      body.append(reinterpret_cast<char *>(buf), n);
-      if (body.size() > MAX_BODY_SIZE) {
-        ESP_LOGW(TAG, "Response exceeds %u bytes – aborting", (unsigned) MAX_BODY_SIZE);
-        container->end();
-        return;
-      }
-    }
+    ESP_LOGW(TAG, "Max retries (%u) exhausted, giving up", max_attempts - 1);
+    return;
+  }
+  
+  int status = container->status_code;
+  
+  if (status != 200) {
+    bool should_retry = should_retry_http_error(status);
+    ESP_LOGW(TAG, "HTTP status %d%s", status, should_retry ? " (retriable)" : " (non-retriable)");
     container->end();
+    
+    if (!should_retry) {
+      ESP_LOGW(TAG, "Non-retriable error, giving up");
+      return;
+    }
+    
+    if (attempt < max_attempts) {
+      uint32_t delay_ms = initial_delay_ms * std::pow(multiplier, attempt - 1);
+      ESP_LOGI(TAG, "Retrying in %ums (non-blocking)...", delay_ms);
+      this->set_timeout(delay_ms, [this, attempt, max_attempts, initial_delay_ms, multiplier]() {
+        this->attempt_request_(attempt + 1, max_attempts, initial_delay_ms, multiplier);
+      });
+      return;
+    }
+    
+    ESP_LOGW(TAG, "Max retries (%u) exhausted, giving up", max_attempts - 1);
+    return;
+  }
+  
+  // Success - read body
+  if (attempt > 1) {
+    ESP_LOGI(TAG, "HTTP request succeeded on attempt %u", attempt);
+  }
 
-    ESP_LOGD(TAG, "Response body (%u bytes): %s", (unsigned) body.size(), body.c_str());
+  // Read body in chunks
+  std::string body;
+  body.reserve(512);
+  uint8_t buf[READ_CHUNK];
+  size_t n;
+  while ((n = container->read(buf, READ_CHUNK)) > 0) {
+    body.append(reinterpret_cast<char *>(buf), n);
+    if (body.size() > MAX_BODY_SIZE) {
+      ESP_LOGW(TAG, "Response exceeds %u bytes – aborting", (unsigned) MAX_BODY_SIZE);
+      container->end();
+      return;
+    }
+  }
+  container->end();
 
-    // Parse JSON
-    bool ok = json::parse_json(body, [this](JsonObject root) -> bool {
+  ESP_LOGD(TAG, "Response body (%u bytes): %s", (unsigned) body.size(), body.c_str());
+  
+  // Process the response
+  this->process_response_(body);
+}
+
+// ── Process JSON response and update sensors ─────────────────────────────────
+
+void OpenMeteoComponent::process_response_(std::string body) {
+  // Parse JSON
+  bool ok = json::parse_json(body, [this](JsonObject root) -> bool {
     if (root["current"].isNull()) {
       ESP_LOGW(TAG, "JSON has no 'current' key");
       return false;
@@ -374,7 +386,6 @@ void OpenMeteoComponent::update() {
   if (!ok) {
     ESP_LOGW(TAG, "Failed to parse JSON response");
   }
-  }  // End retry loop
 }
 
 // ── WMO weather code → human-readable description ────────────────────────────
